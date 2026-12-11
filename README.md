@@ -2,15 +2,16 @@
 
 Mechanical keyboard sounds for your Mac, in a minimal Liquid Glass menu bar panel.
 
-Every keystroke, in every app, plays a short, crisp ASMR-style click — no bass, no boom. All sounds are synthesized, no recorded samples.
+Every keystroke, in every app, sounds like a manual typewriter — the type bar strike, the carriage stepping along, and a bell when you press Return. No bass. All sounds are synthesized, no recorded samples.
 
 ## Features
 
-- **Three click styles** — Crisp, Soft, Clack
+- **Typewriter** (default) and **Vintage** — metal strike and ring; Return rings the bell and slides the carriage back
+- **Crisp** — a short ASMR click if you want something quieter
 - **Dynamic** — faster typing hits harder (soft / medium / hard)
 - **Spatial** — keys pan left to right like a real keyboard
 - **Release** — softer upstroke sound when you let go of a key
-- **Big keys sound a little different** — Space, Return and Delete ring slightly longer
+- **Space, Delete and Return** each have their own typewriter sound
 - **Open at login**, a daily key counter, and the audio sleeps after 90 s of no typing
 
 ## Requirements

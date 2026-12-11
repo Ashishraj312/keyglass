@@ -23,17 +23,18 @@ struct SwitchProfile: Identifiable, Equatable {
     var ring: Double          // resonance level
     var air: Double           // top-end lowpass (Hz)
     var bump: Double = 0      // tactile bump click level (between tick and click)
+    var typewriter: TypewriterVoice? = nil
 
     static let all: [SwitchProfile] = [
+        SwitchProfile(id: "typewriter", name: "Typewriter", symbol: "doc.text.fill",
+                      center: 0, q: 1, clickDecay: 0, tick: 0, rings: [], ringDecay: 0, ring: 0, air: 0,
+                      typewriter: .classic),
+        SwitchProfile(id: "vintage", name: "Vintage", symbol: "clock.fill",
+                      center: 0, q: 1, clickDecay: 0, tick: 0, rings: [], ringDecay: 0, ring: 0, air: 0,
+                      typewriter: .vintage),
         SwitchProfile(id: "crisp", name: "Crisp", symbol: "sparkle",
                       center: 4200, q: 1.1, clickDecay: 0.0022, tick: 0.35,
                       rings: [2950, 4150, 5700], ringDecay: 0.006, ring: 0.35, air: 12_000),
-        SwitchProfile(id: "soft", name: "Soft", symbol: "cloud.fill",
-                      center: 2500, q: 0.9, clickDecay: 0.003, tick: 0.18,
-                      rings: [1950, 2750], ringDecay: 0.007, ring: 0.3, air: 7_000),
-        SwitchProfile(id: "clack", name: "Clack", symbol: "hand.tap.fill",
-                      center: 3300, q: 1.3, clickDecay: 0.0028, tick: 0.3,
-                      rings: [2350, 3350, 4850], ringDecay: 0.01, ring: 0.5, air: 10_000, bump: 0.45),
     ]
 }
 
@@ -80,6 +81,7 @@ enum Synth {
     static let sampleRate = 48_000.0
 
     static func render(_ p: SwitchProfile, group: KeyGroup, tier: Tier, up: Bool, seed: UInt64) -> [Float] {
+        if let tw = p.typewriter { return Typewriter.render(tw, group: group, tier: tier, up: up, seed: seed) }
         var rng = SplitMix(state: seed &* 7919 &+ UInt64(group.rawValue * 31 + tier.rawValue * 7 + (up ? 1 : 0)))
         let sr = sampleRate
         let t = tier.rawValue

@@ -27,9 +27,12 @@ final class AppModel: ObservableObject {
     private var trustTimer: Timer?
 
     init() {
-        d.register(defaults: ["enabled": true, "profile": "crisp", "volume": 0.6,
+        d.register(defaults: ["enabled": true, "profile": "typewriter", "volume": 0.6,
                               "dynamics": true, "spatial": true, "release": true])
         enabled = d.bool(forKey: "enabled")
+        if d.integer(forKey: "soundVersion") < 2 {   // 1.2: typewriter becomes the default
+            d.set("typewriter", forKey: "profile"); d.set(2, forKey: "soundVersion")
+        }
         let saved = d.string(forKey: "profile") ?? ""
         profileID = SwitchProfile.all.contains { $0.id == saved } ? saved : SwitchProfile.all[0].id
         volume = d.double(forKey: "volume")
