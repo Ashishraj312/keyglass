@@ -4,7 +4,7 @@ import Foundation
 //   key    – lever tick → type bar strikes the platen (hard clack + metal ring) → escapement tick
 //   space  – no strike, just the escapement / carriage step
 //   delete – backspace ratchet
-//   return – carriage bell + ratchet zip of the carriage sliding back + end thunk
+//   return – lever + ratchet zip of the carriage sliding back + end stop
 
 struct TypewriterVoice: Equatable {
     var strike: Double          // strike band center (Hz)
@@ -14,17 +14,16 @@ struct TypewriterVoice: Equatable {
     var body: [Double]          // platen/frame resonance (Hz)
     var travel: Double          // key press → strike (s)
     var escapement: Double      // strike → carriage tick (s)
-    var bell: Double            // bell fundamental (Hz)
     var lowCut: Double          // remove everything below this (Hz)
     var rattle: Double          // loose-metal noise after the strike
 
     static let classic = TypewriterVoice(
         strike: 2600, metal: [1870, 2740, 3960, 5180], metalDecay: 0.045, metalLevel: 0.55,
-        body: [720, 1150], travel: 0.011, escapement: 0.022, bell: 2350, lowCut: 450, rattle: 0.12)
+        body: [720, 1150], travel: 0.011, escapement: 0.022, lowCut: 450, rattle: 0.12)
 
     static let vintage = TypewriterVoice(
         strike: 2100, metal: [1460, 2230, 3310, 4420], metalDecay: 0.08, metalLevel: 0.75,
-        body: [640, 980], travel: 0.014, escapement: 0.028, bell: 1980, lowCut: 380, rattle: 0.28)
+        body: [640, 980], travel: 0.014, escapement: 0.028, lowCut: 380, rattle: 0.28)
 }
 
 enum Typewriter {
@@ -40,7 +39,7 @@ enum Typewriter {
         if up { seconds = 0.05 }
         else {
             switch group {
-            case .enter: seconds = 0.95
+            case .enter: seconds = 0.5
             case .space, .delete: seconds = 0.09
             case .key: seconds = 0.11 + v.metalDecay * 1.5
             }
@@ -98,23 +97,16 @@ enum Typewriter {
             case .delete:
                 for k in 0..<2 { click(at: Int(Double(k) * 0.009 * sr), amp: [0.5, 0.7][k] * force, f: 3200 * bright) }
             case .enter:
-                // Bell
-                let ratios = [1.0, 2.32, 4.25, 6.63]
-                let levels = [0.55, 0.3, 0.16, 0.08]
-                let decays = [0.55, 0.3, 0.15, 0.08]
-                for k in ratios.indices {
-                    tone(at: 0, f: v.bell * ratios[k], amp: levels[k] * force, decay: decays[k], attack: 0.0004)
-                }
-                click(at: 0, amp: 0.4, f: 5000)
-                // Carriage zip: ratchet ticks that speed up, then the stop.
-                var pos = 0.11
+                // Return lever, then the carriage zip: ratchet ticks that speed up, then the stop.
+                click(at: 0, amp: 0.45 * force, f: 3000 * bright)
+                var pos = 0.03
                 var gap = 0.022
                 for _ in 0..<16 {
                     click(at: Int(pos * sr), amp: 0.22 * (0.8 + rng.next() * 0.4), f: 3900 + rng.next() * 900)
                     pos += gap * (0.9 + rng.next() * 0.2)
                     gap = max(0.009, gap * 0.9)
                 }
-                noise(at: Int(0.11 * sr), amp: 0.06, decay: pos - 0.11, f: 3000, q: 0.5)        // slide
+                noise(at: Int(0.03 * sr), amp: 0.06, decay: pos - 0.03, f: 3000, q: 0.5)        // slide
                 click(at: Int((pos + 0.01) * sr), amp: 0.9 * force, f: 2200, decay: 0.003)      // carriage stop
                 tone(at: Int((pos + 0.01) * sr), f: 980, amp: 0.25, decay: 0.02)
             }
