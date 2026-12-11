@@ -2,16 +2,15 @@
 
 Mechanical keyboard sounds for your Mac, in a minimal Liquid Glass menu bar panel.
 
-Every keystroke, in every app, plays a switch sound. All sounds are synthesized in real time — no recorded samples.
+Every keystroke, in every app, plays a short, crisp ASMR-style click — no bass, no boom. All sounds are synthesized, no recorded samples.
 
 ## Features
 
-- **Six switch styles** — Thock, Cream, Tactile, Clicky, Typewriter, Bubble
-- **Tone** — slide from deep to bright
+- **Three click styles** — Crisp, Soft, Clack
 - **Dynamic** — faster typing hits harder (soft / medium / hard)
 - **Spatial** — keys pan left to right like a real keyboard
 - **Release** — softer upstroke sound when you let go of a key
-- **Big keys sound big** — Space, Return and Delete are deeper, with stabilizer rattle
+- **Big keys sound a little different** — Space, Return and Delete ring slightly longer
 - **Open at login**, a daily key counter, and the audio sleeps after 90 s of no typing
 
 ## Requirements

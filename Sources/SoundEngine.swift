@@ -26,7 +26,7 @@ final class SoundEngine {
     private func key(_ g: KeyGroup, _ t: Tier, _ up: Bool) -> Int { g.rawValue * 100 + t.rawValue * 10 + (up ? 1 : 0) }
 
     /// Renders the whole bank for a profile off the main thread, then swaps it in.
-    func load(_ profile: SwitchProfile, tone: Double, completion: (() -> Void)? = nil) {
+    func load(_ profile: SwitchProfile, completion: (() -> Void)? = nil) {
         generation += 1
         let gen = generation
         let fmt = format
@@ -36,7 +36,7 @@ final class SoundEngine {
                 for t in Tier.allCases {
                     for up in [false, true] {
                         newBank[self.key(g, t, up)] = (0..<SoundEngine.variants).map { v in
-                            let s = Synth.render(profile, group: g, tier: t, up: up, seed: UInt64(v + 1), tone: tone)
+                            let s = Synth.render(profile, group: g, tier: t, up: up, seed: UInt64(v + 1))
                             let buf = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: AVAudioFrameCount(s.count))!
                             buf.frameLength = AVAudioFrameCount(s.count)
                             s.withUnsafeBufferPointer { buf.floatChannelData![0].update(from: $0.baseAddress!, count: s.count) }

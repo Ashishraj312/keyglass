@@ -11,7 +11,6 @@ final class AppModel: ObservableObject {
     @Published var enabled: Bool { didSet { d.set(enabled, forKey: "enabled") } }
     @Published var profileID: String { didSet { d.set(profileID, forKey: "profile"); reload(preview: true) } }
     @Published var volume: Double { didSet { d.set(volume, forKey: "volume") } }
-    @Published var tone: Double { didSet { d.set(tone, forKey: "tone"); toneChanged() } }
     @Published var dynamics: Bool { didSet { d.set(dynamics, forKey: "dynamics") } }
     @Published var spatial: Bool { didSet { d.set(spatial, forKey: "spatial") } }
     @Published var release: Bool { didSet { d.set(release, forKey: "release") } }
@@ -26,15 +25,14 @@ final class AppModel: ObservableObject {
     private var lastDown = Date.distantPast
     private var lastFlags: NSEvent.ModifierFlags = []
     private var trustTimer: Timer?
-    private var toneWork: DispatchWorkItem?
 
     init() {
-        d.register(defaults: ["enabled": true, "profile": "thock", "volume": 0.6, "tone": 0.0,
+        d.register(defaults: ["enabled": true, "profile": "crisp", "volume": 0.6,
                               "dynamics": true, "spatial": true, "release": true])
         enabled = d.bool(forKey: "enabled")
-        profileID = d.string(forKey: "profile") ?? "thock"
+        let saved = d.string(forKey: "profile") ?? ""
+        profileID = SwitchProfile.all.contains { $0.id == saved } ? saved : SwitchProfile.all[0].id
         volume = d.double(forKey: "volume")
-        tone = d.double(forKey: "tone")
         dynamics = d.bool(forKey: "dynamics")
         spatial = d.bool(forKey: "spatial")
         release = d.bool(forKey: "release")
@@ -49,14 +47,7 @@ final class AppModel: ObservableObject {
     // MARK: Sounds
 
     private func reload(preview: Bool) {
-        sound.load(profile, tone: tone) { [weak self] in if preview { self?.playPreview() } }
-    }
-
-    private func toneChanged() {
-        toneWork?.cancel()
-        let w = DispatchWorkItem { [weak self] in self?.reload(preview: true) }
-        toneWork = w
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: w)
+        sound.load(profile) { [weak self] in if preview { self?.playPreview() } }
     }
 
     func playPreview() {

@@ -2,65 +2,38 @@ import Foundation
 
 // MARK: - Sound model
 //
-// Every switch sound is synthesized (no recorded samples):
-//   click  – filtered noise burst (the stem / click jacket)
-//   body   – decaying resonant partials (keycap + case)
-//   thump  – low bottom-out hit
-//   rattle – band-passed noise tail (stabilizers / metal)
+// A close-mic'd keystroke, ASMR style. No bass: everything sits above ~900 Hz.
+//   tick   – the keycap being touched / the stem starting to move (tiny, airy)
+//   click  – the bottom-out: a short band-passed noise burst
+//   ring   – a few milliseconds of plastic resonance after the click
 
 enum KeyGroup: Int, CaseIterable { case key, space, enter, delete }
 enum Tier: Int, CaseIterable { case soft, medium, hard }
 
-struct Partial { var freq: Double; var decay: Double; var amp: Double }
-
 struct SwitchProfile: Identifiable, Equatable {
-    static func == (a: SwitchProfile, b: SwitchProfile) -> Bool { a.id == b.id }
-
     let id: String
     let name: String
     let symbol: String
-    var body: [Partial]
-    var click: Double
-    var clickDecay: Double
-    var clickCut: Double
-    var secondClick: Double = 0
-    var secondDelay: Double = 0
-    var thump: Partial? = nil
-    var glide: Double = 1        // final pitch ratio (1 = no glide)
-    var glideTime: Double = 0.01
-    var rattle: Double = 0
-    var rattleDecay: Double = 0.02
-    var length: Double = 0.16
+    var center: Double        // click band center (Hz)
+    var q: Double             // click bandwidth
+    var clickDecay: Double    // seconds
+    var tick: Double          // pre-click tick level
+    var rings: [Double]       // plastic resonances (Hz)
+    var ringDecay: Double
+    var ring: Double          // resonance level
+    var air: Double           // top-end lowpass (Hz)
+    var bump: Double = 0      // tactile bump click level (between tick and click)
 
     static let all: [SwitchProfile] = [
-        SwitchProfile(id: "thock", name: "Thock", symbol: "circle.bottomhalf.filled",
-                      body: [Partial(freq: 150, decay: 0.034, amp: 1), Partial(freq: 315, decay: 0.02, amp: 0.45), Partial(freq: 640, decay: 0.01, amp: 0.15)],
-                      click: 0.35, clickDecay: 0.003, clickCut: 2600,
-                      thump: Partial(freq: 82, decay: 0.026, amp: 0.6)),
-        SwitchProfile(id: "cream", name: "Cream", symbol: "drop.fill",
-                      body: [Partial(freq: 245, decay: 0.024, amp: 1), Partial(freq: 495, decay: 0.014, amp: 0.4), Partial(freq: 1120, decay: 0.007, amp: 0.18)],
-                      click: 0.55, clickDecay: 0.0028, clickCut: 4200,
-                      thump: Partial(freq: 110, decay: 0.02, amp: 0.35)),
-        SwitchProfile(id: "tactile", name: "Tactile", symbol: "hand.tap.fill",
-                      body: [Partial(freq: 305, decay: 0.02, amp: 0.9), Partial(freq: 720, decay: 0.011, amp: 0.35)],
-                      click: 0.8, clickDecay: 0.003, clickCut: 6000,
-                      secondClick: 0.25, secondDelay: 0.006,
-                      thump: Partial(freq: 120, decay: 0.018, amp: 0.35)),
-        SwitchProfile(id: "clicky", name: "Clicky", symbol: "bolt.fill",
-                      body: [Partial(freq: 430, decay: 0.014, amp: 0.55), Partial(freq: 930, decay: 0.009, amp: 0.3)],
-                      click: 1.6, clickDecay: 0.0022, clickCut: 9500,
-                      secondClick: 1.1, secondDelay: 0.009,
-                      thump: Partial(freq: 140, decay: 0.015, amp: 0.25)),
-        SwitchProfile(id: "typewriter", name: "Typewriter", symbol: "doc.text.fill",
-                      body: [Partial(freq: 1180, decay: 0.06, amp: 0.5), Partial(freq: 1735, decay: 0.05, amp: 0.35),
-                             Partial(freq: 2660, decay: 0.04, amp: 0.25), Partial(freq: 3410, decay: 0.03, amp: 0.2)],
-                      click: 1.5, clickDecay: 0.004, clickCut: 8000,
-                      thump: Partial(freq: 92, decay: 0.03, amp: 0.65),
-                      rattle: 0.35, rattleDecay: 0.04, length: 0.24),
-        SwitchProfile(id: "bubble", name: "Bubble", symbol: "bubble.fill",
-                      body: [Partial(freq: 620, decay: 0.03, amp: 1), Partial(freq: 1240, decay: 0.012, amp: 0.12)],
-                      click: 0.2, clickDecay: 0.002, clickCut: 3000,
-                      glide: 0.45, glideTime: 0.012),
+        SwitchProfile(id: "crisp", name: "Crisp", symbol: "sparkle",
+                      center: 4200, q: 1.1, clickDecay: 0.0022, tick: 0.35,
+                      rings: [2950, 4150, 5700], ringDecay: 0.006, ring: 0.35, air: 12_000),
+        SwitchProfile(id: "soft", name: "Soft", symbol: "cloud.fill",
+                      center: 2500, q: 0.9, clickDecay: 0.003, tick: 0.18,
+                      rings: [1950, 2750], ringDecay: 0.007, ring: 0.3, air: 7_000),
+        SwitchProfile(id: "clack", name: "Clack", symbol: "hand.tap.fill",
+                      center: 3300, q: 1.3, clickDecay: 0.0028, tick: 0.3,
+                      rings: [2350, 3350, 4850], ringDecay: 0.01, ring: 0.5, air: 10_000, bump: 0.45),
     ]
 }
 
@@ -76,90 +49,102 @@ struct SplitMix {
     }
 }
 
+/// RBJ biquad filter.
+struct Biquad {
+    var b0 = 0.0, b1 = 0.0, b2 = 0.0, a1 = 0.0, a2 = 0.0
+    var x1 = 0.0, x2 = 0.0, y1 = 0.0, y2 = 0.0
+
+    enum Kind { case lowpass, highpass, bandpass }
+
+    init(_ kind: Kind, f: Double, q: Double, sr: Double) {
+        let w = 2 * .pi * min(f, sr * 0.45) / sr
+        let c = cos(w), al = sin(w) / (2 * q)
+        let a0 = 1 + al
+        switch kind {
+        case .lowpass:  b0 = (1 - c) / 2; b1 = 1 - c;    b2 = (1 - c) / 2
+        case .highpass: b0 = (1 + c) / 2; b1 = -(1 + c); b2 = (1 + c) / 2
+        case .bandpass: b0 = al;          b1 = 0;        b2 = -al
+        }
+        b0 /= a0; b1 /= a0; b2 /= a0
+        a1 = -2 * c / a0; a2 = (1 - al) / a0
+    }
+
+    mutating func run(_ x: Double) -> Double {
+        let y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
+        x2 = x1; x1 = x; y2 = y1; y1 = y
+        return y
+    }
+}
+
 enum Synth {
     static let sampleRate = 48_000.0
 
-    static func render(_ p: SwitchProfile, group: KeyGroup, tier: Tier, up: Bool, seed: UInt64, tone: Double) -> [Float] {
+    static func render(_ p: SwitchProfile, group: KeyGroup, tier: Tier, up: Bool, seed: UInt64) -> [Float] {
         var rng = SplitMix(state: seed &* 7919 &+ UInt64(group.rawValue * 31 + tier.rawValue * 7 + (up ? 1 : 0)))
         let sr = sampleRate
-        let g = group.rawValue, t = tier.rawValue
+        let t = tier.rawValue
 
-        let groupPitch = [1.0, 0.7, 0.85, 0.92][g]
-        let groupDecay = [1.0, 1.7, 1.3, 1.15][g]
-        let tierAmp = [0.55, 0.8, 1.0][t]
-        let tierBright = [0.6, 0.85, 1.2][t]
-        let toneMul = pow(2.0, tone * 0.6)
-        let jitter = 1 + (rng.next() * 2 - 1) * 0.04
-        let pitch = groupPitch * toneMul * jitter * (up ? 1.2 : 1)
+        // Bigger keys sit a touch lower and ring a touch longer (still no bass).
+        let groupPitch = [1.0, 0.82, 0.9, 0.94][group.rawValue]
+        let groupRing = [1.0, 1.6, 1.3, 1.15][group.rawValue]
+        let jitter = 1 + (rng.next() * 2 - 1) * 0.05
+        let bright = [0.82, 1.0, 1.12][t] * jitter * groupPitch * (up ? 1.15 : 1)
 
-        let n = Int(p.length * groupDecay * (up ? 0.6 : 1) * sr)
+        let n = Int(0.07 * groupRing * sr)
         var out = [Double](repeating: 0, count: n)
 
-        // Click: band-limited noise burst
-        let cut = min(p.clickCut * tierBright * toneMul, 16_000)
-        let aLP = 1 - exp(-2 * .pi * cut / sr)
-        let aHP = 1 - exp(-2 * .pi * 350 * toneMul / sr)
-        func addNoise(start: Int, amp: Double, decay: Double, lpA: Double, hpA: Double) {
-            var lp = 0.0, hp = 0.0
-            let len = min(n - start, Int(decay * 8 * sr))
-            guard len > 0 else { return }
+        func burst(at start: Int, amp: Double, decay: Double, f: Double, q: Double) {
+            var bp = Biquad(.bandpass, f: f, q: q, sr: sr)
+            let len = min(n - start, Int(decay * 10 * sr))
+            guard start >= 0, len > 0 else { return }
             for i in 0..<len {
-                let w = rng.next() * 2 - 1
-                lp += lpA * (w - lp)
-                hp += hpA * (lp - hp)
-                out[start + i] += (lp - hp) * amp * exp(-Double(i) / sr / decay)
+                let env = exp(-Double(i) / sr / decay)
+                out[start + i] += bp.run(rng.next() * 2 - 1) * amp * env
             }
         }
-        let clickAmp = p.click * 2.2 * tierAmp * tierBright * (up ? 0.5 : 1)
-        addNoise(start: 0, amp: clickAmp, decay: p.clickDecay, lpA: aLP, hpA: aHP)
-        if p.secondClick > 0 {
-            let d = Int(p.secondDelay * (up ? 0.6 : 1) * jitter * sr)
-            addNoise(start: d, amp: p.secondClick * 2.2 * tierAmp * tierBright * (up ? 0.7 : 1), decay: p.clickDecay * 0.8, lpA: aLP, hpA: aHP)
-        }
 
-        // Body: resonant partials
-        let bodyScale = (up ? 0.35 : 1.0) * tierAmp
-        for v in p.body {
+        // Time from first touch to bottom-out: harder presses travel faster.
+        let travel = Int([0.009, 0.0055, 0.0035][t] * (0.85 + rng.next() * 0.3) * (up ? 0.7 : 1) * sr)
+        let tickAt = 0, clickAt = travel
+
+        // 1. tick
+        burst(at: tickAt, amp: p.tick * (up ? 0.6 : 1), decay: 0.0006, f: 6500 * bright, q: 0.8)
+        // 2. tactile bump (key-down only)
+        if p.bump > 0, !up {
+            burst(at: travel / 2, amp: p.bump * [0.6, 0.8, 1][t], decay: 0.0012, f: p.center * 0.9 * bright, q: 1.4)
+        }
+        // 3. bottom-out click (or top-out on release)
+        let clickAmp = [0.6, 0.85, 1.0][t] * (up ? 0.55 : 1)
+        burst(at: clickAt, amp: clickAmp * 3, decay: p.clickDecay * (up ? 0.7 : 1), f: p.center * bright, q: p.q)
+        // 4. plastic ring
+        for f in p.rings {
             var phase = rng.next() * 2 * .pi
-            let f0 = v.freq * pitch * (1 + (rng.next() - 0.5) * 0.02)
-            let dec = v.decay * groupDecay * (up ? 0.6 : 1)
-            let amp = v.amp * bodyScale * (0.9 + rng.next() * 0.2)
-            for i in 0..<n {
-                let tt = Double(i) / sr
-                let f = p.glide == 1 ? f0 : f0 * (p.glide + (1 - p.glide) * exp(-tt / p.glideTime))
-                phase += 2 * .pi * f / sr
-                let env = (1 - exp(-tt / 0.0004)) * exp(-tt / dec)
-                out[i] += sin(phase) * env * amp
+            let fr = f * bright * (1 + (rng.next() - 0.5) * 0.04)
+            let dec = p.ringDecay * groupRing * (up ? 0.6 : 1)
+            let amp = p.ring * clickAmp * (0.7 + rng.next() * 0.6) / Double(p.rings.count)
+            for i in clickAt..<n {
+                let tt = Double(i - clickAt) / sr
+                phase += 2 * .pi * fr / sr
+                out[i] += sin(phase) * amp * (1 - exp(-tt / 0.0003)) * exp(-tt / dec)
             }
         }
-
-        // Bottom-out thump (key down only)
-        if let th = p.thump, !up {
-            var phase = 0.0
-            let f0 = th.freq * groupPitch * pow(2.0, tone * 0.3)
-            let amp = th.amp * tierAmp * (0.7 + 0.25 * Double(t))
-            for i in 0..<n {
-                let tt = Double(i) / sr
-                phase += 2 * .pi * f0 * (1 + 0.6 * exp(-tt / 0.004)) / sr
-                out[i] += sin(phase) * (1 - exp(-tt / 0.0008)) * exp(-tt / (th.decay * groupDecay)) * amp
-            }
+        // 5. stabilizer whisper on big keys
+        if group == .space || group == .enter {
+            burst(at: clickAt + Int(0.002 * sr), amp: 0.25 * clickAmp, decay: 0.006, f: 3800, q: 0.7)
         }
 
-        // Rattle (stabilizers on big keys, springs on typewriter)
-        let rattle = p.rattle + (group == .space ? 0.3 : group == .enter ? 0.12 : 0)
-        if rattle > 0 {
-            let rl = 1 - exp(-2 * .pi * 5000 * toneMul / sr)
-            let rh = 1 - exp(-2 * .pi * 1800 * toneMul / sr)
-            addNoise(start: Int(0.003 * sr), amp: rattle * tierAmp * (up ? 0.6 : 1), decay: p.rattleDecay * groupDecay, lpA: rl, hpA: rh)
-        }
+        // Shape: remove everything below ~900 Hz, soften the very top.
+        var hp1 = Biquad(.highpass, f: 900, q: 0.707, sr: sr)
+        var hp2 = Biquad(.highpass, f: 900, q: 0.707, sr: sr)
+        var lp = Biquad(.lowpass, f: p.air * (up ? 1.1 : 1), q: 0.707, sr: sr)
+        for i in 0..<n { out[i] = lp.run(hp2.run(hp1.run(out[i]))) }
 
-        // Normalize per tier, soft-clip, fade out
         let peak = out.reduce(0) { max($0, abs($1)) }
-        let target = [0.42, 0.68, 0.9][t] * (up ? 0.45 : 1)
+        let target = [0.45, 0.68, 0.85][t] * (up ? 0.5 : 1)
         let scale = peak > 0 ? target / peak : 0
-        let fade = Int(0.006 * sr)
+        let fade = Int(0.004 * sr)
         return out.enumerated().map { i, x in
-            var y = tanh(x * scale * 1.3) / tanh(1.3)
+            var y = x * scale
             if i > n - fade { y *= Double(n - i) / Double(fade) }
             return Float(y)
         }

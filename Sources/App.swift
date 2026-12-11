@@ -23,7 +23,7 @@ struct PanelView: View {
             header
             if !model.trusted { accessCard }
             section("Sound") { packs }
-            section("Feel") { sliders }
+            section("Volume") { sliders }
             options
             footer
         }
@@ -99,10 +99,7 @@ struct PanelView: View {
     // MARK: Sliders
 
     private var sliders: some View {
-        VStack(spacing: 10) {
-            sliderRow(low: "speaker.fill", high: "speaker.wave.3.fill", value: $model.volume, range: 0...1)
-            sliderRow(low: "dial.low.fill", high: "dial.high.fill", value: $model.tone, range: -1...1, label: "Tone")
-        }
+        sliderRow(low: "speaker.fill", high: "speaker.wave.3.fill", value: $model.volume, range: 0...1)
         .padding(12)
         .glassEffect(.regular, in: .rect(cornerRadius: 14))
     }
